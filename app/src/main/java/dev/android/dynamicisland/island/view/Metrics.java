@@ -32,8 +32,8 @@ final class Metrics {
     /** The user's widest pill in px, 0 = automatic. */
     private float userMaxW;
     int screenW;
-    /** Strip reserved for a separate status bar. Zero outside below-bar placement. */
-    int reservedTop;
+    /** Only the horizontal slot between these columns is available at status bar height. */
+    int rowBottom, slotLeft, slotRight;
     float cx;
     float cy;
     float holeD;
@@ -99,6 +99,7 @@ final class Metrics {
      * ordinary pill may be.
      */
     float fullPillW() {
+        if (cameraRow()) return maxPillW;
         float wide = pillH * FULL_WIDTH_ASPECT;
         float room = 2.0f * Math.min(cx, screenW - cx) - 2.0f * dp(FULL_WIDTH_MARGIN_DP);
         return Math.max(maxPillW, Math.min(wide, room));
@@ -113,6 +114,31 @@ final class Metrics {
         float automatic = tablet ? Math.min(screenW * AUTO_MAX_TABLET_SHARE, dp(AUTO_MAX_TABLET_DP))
                 : Math.min(screenW * AUTO_MAX_SCREEN_SHARE, dp(AUTO_MAX_PHONE_DP));
         maxPillW = userMaxW > 0.0f ? Math.max(minPillW, Math.min(userMaxW, screenW * 0.96f)) : Math.max(minPillW, automatic);
+        if (cameraRow()) maxPillW = Math.min(maxPillW, rowRoom());
+    }
+
+    void setStatusCraft(int bottom, int left, int right) {
+        rowBottom = bottom;
+        slotLeft = left;
+        slotRight = right;
+        recomputeMaxWidth();
+    }
+
+    boolean cameraRow() { return rowBottom > 0; }
+
+    /** The right semicircle wraps the lens. A short spring starts as a circle on the lens. */
+    float cameraRight(float width) {
+        return cx + Math.min(width, pillH) / 2f;
+    }
+
+    private float rowRoom() {
+        return Math.max(pillH, cameraRight(pillH) - slotLeft - dp(3));
+    }
+
+    /** Reserve space for a second activity on the clock side as it splits off. */
+    float fitCameraWidth(float requested, float split) {
+        float extra = (bubbleGap + 2 * bubbleR) * Math.max(0, Math.min(1, split));
+        return Math.min(requested, Math.min(maxPillW, Math.max(pillH, rowRoom() - extra)));
     }
 
     float dp(float v) {
@@ -144,6 +170,7 @@ final class Metrics {
 
     /** Width of the empty pill that is kept on screen when the user wants the island always visible: a little wider than the camera. */
     float idleWidth() {
+        if (cameraRow()) return Math.min(maxPillW, pillH + dp(6));
         return Math.max(minPillW, holeD + dp(IDLE_MARGIN_DP));
     }
 
@@ -153,7 +180,7 @@ final class Metrics {
 
     /** Top edge of the first card. */
     float stackTop() {
-        return cy + (pillH / 2.0f) + dp(8.0f);
+        return Math.max(cy + (pillH / 2.0f) + dp(8.0f), rowBottom > 0 ? rowBottom + dp(4) : 0f);
     }
 
     /** Window height that fits the compact pill with some room below it for its shadow and bounce. */

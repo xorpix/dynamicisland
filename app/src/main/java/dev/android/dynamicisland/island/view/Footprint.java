@@ -46,10 +46,16 @@ final class Footprint {
 
     /** The pill as it will rest once its animation is over (its target width, or a default while not compact). */
     void restingPill(RectF out) {
+        if (m.cameraRow() && scene.iMode != null) {
+            scene.iMode.restingMain(out);
+            return;
+        }
         float w = (scene.mainIn == null || scene.mode != Mode.COMPACT)
                 ? Math.max(m.minPillW, m.dp(92.0f))
                 : scene.springs.width.target();
-        out.set(m.cx - (w / 2.0f), m.cy - (m.pillH / 2.0f), m.cx + (w / 2.0f), m.cy + (m.pillH / 2.0f));
+        if (m.cameraRow()) w = m.fitCameraWidth(w, scene.secondary == null ? 0 : 1);
+        float right = m.cameraRow() ? m.cameraRight(w) : m.cx + w / 2;
+        out.set(right - w, m.cy - m.pillH / 2, right, m.cy + m.pillH / 2);
     }
 
     /** The part of the window that should receive touches; everything else lets them through. */

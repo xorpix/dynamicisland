@@ -46,7 +46,8 @@ final class Shapes {
         h *= 1.0f - squash;
         w *= 1.0f - stretch;
         h = Math.min(h, w);
-        float left = (m.cx - (w / 2.0f)) + sp.offsetX.value();
+        if (m.cameraRow()) w = m.fitCameraWidth(w, sp.split.value());
+        float left = m.cameraRow() ? m.cameraRight(w) - w : (m.cx - (w / 2.0f)) + sp.offsetX.value();
         float top = m.cy - (h / 2.0f);
         out.set(left, top, left + w, top + h);
     }
@@ -67,7 +68,8 @@ final class Shapes {
         float room = 2.0f * Math.min(full.centerX() - m.outlineW, m.screenW - m.outlineW - full.centerX());
         width = Math.min(width, Math.max(full.width(), room));
         height = Math.min(height, Math.max(full.height(), 2.0f * (full.centerY() - m.outlineW)));
-        float cx = full.centerX();
+        if (m.cameraRow()) width = m.fitCameraWidth(width, sp.split.value());
+        float cx = m.cameraRow() ? m.cameraRight(width) - width / 2f : full.centerX();
         float cy = full.centerY();
         out.set(cx - width / 2.0f, cy - height / 2.0f, cx + width / 2.0f, cy + height / 2.0f);
     }
@@ -83,7 +85,9 @@ final class Shapes {
         float pillRadius = main.height() / 2.0f;
         float radius = lerp(IslandView.PAUSED_GLOW * pillRadius, m.bubbleR, IslandView.clamp01(s));
         float restDistance = m.bubbleGap + pillRadius + m.bubbleR;
-        float centerX = (restDistance * s) + (main.right - pillRadius);
+        float centerX = m.cameraRow()
+                ? main.left + pillRadius - restDistance * IslandView.clamp01(s)
+                : (restDistance * s) + (main.right - pillRadius);
         float centerY = main.centerY();
         out.set(centerX - radius, centerY - radius, centerX + radius, centerY + radius);
     }

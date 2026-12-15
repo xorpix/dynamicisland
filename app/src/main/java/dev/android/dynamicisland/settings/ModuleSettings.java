@@ -81,8 +81,13 @@ public final class ModuleSettings {
     /** A swipe up on the small pill hides it (iMotion). On by default; off keeps the pill where it is. */
     public static final String KEY_SWIPE_UP_HIDES = "swipe_up_hides";
     public static final String KEY_SWIPE_DOWN_OPENS = "swipe_down_opens";
-    /** The island can sit on the camera, along the status bar or below a custom status bar. */
+    /** The island can sit on the camera or along the status bar. */
     public static final String KEY_PILL_ANCHOR = "pill_anchor";
+    /** Share of screen width reserved for the clock and left icons in the StatusCraft layout. */
+    public static final String KEY_STATUSCRAFT_LEFT_PERCENT = "statuscraft_left_percent";
+    public static final int STATUSCRAFT_LEFT_MIN = 10;
+    public static final int STATUSCRAFT_LEFT_MAX = 35;
+    public static final int STATUSCRAFT_LEFT_DEFAULT = 21;
     /** Outline policy: automatic contrast detection, always visible, or never drawn. */
     public static final String KEY_PILL_OUTLINE = "pill_outline";
     public static final int PILL_OUTLINE_AUTO = 0;
@@ -280,6 +285,7 @@ public final class ModuleSettings {
     private static volatile boolean hideProgressOriginals = true;
     private static volatile boolean smartRules = true;
     private static volatile int pillAnchor = ANCHOR_AUTO;
+    private static volatile int statusCraftLeftPercent = STATUSCRAFT_LEFT_DEFAULT;
     private static volatile int pillOutlineMode = PILL_OUTLINE_AUTO;
     private static volatile int transitionBlurMode = TRANSITION_BLUR_AUTO;
     private static volatile int cardCornerRadiusDp = 28;
@@ -295,7 +301,7 @@ public final class ModuleSettings {
     private static volatile boolean separateUnfolded;
     /** The island is on a large (unfolded) screen now; set by System UI's placement from the window bounds. */
     private static volatile boolean largeScreen;
-    /** The unfolded screen's anchor, x, y, hole mode, hole diameter, hole x and hole y; see {@link #UNFOLDED_KEYS}. */
+    /** The unfolded screen's placement and camera calibration in the order of {@link #UNFOLDED_KEYS}. */
     private static volatile int[] unfolded;
     private static volatile int holeTextPaddingDp;
     private static volatile int pillHPct;
@@ -349,16 +355,19 @@ public final class ModuleSettings {
             // the page sends this only while the switch is on: System UI may not have read the switch from the file yet
             separateUnfolded = true;
             // the page is open on the unfolded screen: its own values move, the folded screen's stay
-            int[] base = unfolded != null ? unfolded : new int[] {pillAnchor, pillXDp, pillYDp, holeMode, holeDDp, holeXDp, holeYDp};
+            int[] base = unfolded != null ? unfolded : new int[] {pillAnchor, pillXDp, pillYDp, holeMode, holeDDp,
+                    holeXDp, holeYDp, statusCraftLeftPercent};
             unfolded = clampedPlacement(i.getIntExtra(KEY_PILL_ANCHOR, base[0]), i.getIntExtra(KEY_PILL_X_DP, base[1]),
                     i.getIntExtra(KEY_PILL_Y_DP, base[2]), i.getIntExtra(KEY_HOLE_MODE, base[3]), i.getIntExtra(KEY_HOLE_D_DP, base[4]),
-                    i.getIntExtra(KEY_HOLE_X_DP, base[5]), i.getIntExtra(KEY_HOLE_Y_DP, base[6]));
+                    i.getIntExtra(KEY_HOLE_X_DP, base[5]), i.getIntExtra(KEY_HOLE_Y_DP, base[6]),
+                    i.getIntExtra(KEY_STATUSCRAFT_LEFT_PERCENT, base[7]));
         } else {
             holeMode = Math.max(HOLE_AUTO, Math.min(HOLE_NONE, i.getIntExtra(KEY_HOLE_MODE, holeMode)));
             holeDDp = Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, i.getIntExtra(KEY_HOLE_D_DP, holeDDp)));
             holeXDp = Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, i.getIntExtra(KEY_HOLE_X_DP, holeXDp)));
             holeYDp = Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, i.getIntExtra(KEY_HOLE_Y_DP, holeYDp)));
             pillAnchor = clampAnchor(i.getIntExtra(KEY_PILL_ANCHOR, pillAnchor));
+            statusCraftLeftPercent = clampLeftPercent(i.getIntExtra(KEY_STATUSCRAFT_LEFT_PERCENT, statusCraftLeftPercent));
             pillXDp = Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, i.getIntExtra(KEY_PILL_X_DP, pillXDp)));
             pillYDp = Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, i.getIntExtra(KEY_PILL_Y_DP, pillYDp)));
         }
@@ -443,7 +452,7 @@ public final class ModuleSettings {
 
     /** The keys a foldable's unfolded screen keeps separately, in the order of the values in {@link #unfolded}. */
     public static final String[] UNFOLDED_KEYS = {KEY_PILL_ANCHOR, KEY_PILL_X_DP, KEY_PILL_Y_DP, KEY_HOLE_MODE, KEY_HOLE_D_DP,
-            KEY_HOLE_X_DP, KEY_HOLE_Y_DP};
+            KEY_HOLE_X_DP, KEY_HOLE_Y_DP, KEY_STATUSCRAFT_LEFT_PERCENT};
 
     /** Tells which screen the island is on now (System UI's placement, from its window bounds). */
     public static void setLargeScreen(boolean large) {
@@ -475,11 +484,15 @@ public final class ModuleSettings {
         return Math.max(ANCHOR_AUTO, Math.min(ANCHOR_STATUSCRAFT, anchor));
     }
 
-    private static int[] clampedPlacement(int anchor, int x, int y, int mode, int d, int hx, int hy) {
+    private static int clampLeftPercent(int value) {
+        return Math.max(STATUSCRAFT_LEFT_MIN, Math.min(STATUSCRAFT_LEFT_MAX, value));
+    }
+
+    private static int[] clampedPlacement(int anchor, int x, int y, int mode, int d, int hx, int hy, int leftPercent) {
         return new int[] {clampAnchor(anchor), Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, x)),
                 Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, y)), Math.max(HOLE_AUTO, Math.min(HOLE_NONE, mode)),
                 Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, d)), Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, hx)),
-                Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, hy))};
+                Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, hy)), clampLeftPercent(leftPercent)};
     }
 
     public static int holeMode() {
@@ -510,16 +523,21 @@ public final class ModuleSettings {
         return pick(0, pillAnchor);
     }
 
+    public static int statusCraftLeftPercent() {
+        ensureStarted();
+        return pick(7, statusCraftLeftPercent);
+    }
+
     /** Horizontal shift of the island in dp (positive = right). */
     public static int pillXDp() {
         ensureStarted();
-        return pick(1, pillXDp);
+        return pick(0, pillAnchor) == ANCHOR_STATUSCRAFT ? 0 : pick(1, pillXDp);
     }
 
     /** Vertical shift of the island in dp (positive = down). */
     public static int pillYDp() {
         ensureStarted();
-        return pick(2, pillYDp);
+        return pick(0, pillAnchor) == ANCHOR_STATUSCRAFT ? 0 : pick(2, pillYDp);
     }
 
     public static void setOnSwitchesChanged(Runnable listener) {
@@ -760,6 +778,7 @@ public final class ModuleSettings {
             int sizeBefore = pillHPct * 1_000_000 + pillMinWDp * 1000 + pillMaxWDp + (keepPillWidth ? 1 : 0) * 100_000_000;
             int holeBefore = holeMode * 1_000_000 + holeDDp * 10_000 + holeXDp * 100 + holeYDp;
             int anchorBefore = pillAnchor;
+            int leftBefore = statusCraftLeftPercent;
             int xBefore = pillXDp;
             int yBefore = pillYDp;
             int unfoldedBefore = java.util.Arrays.hashCode(unfolded) * 31 + (separateUnfolded ? 1 : 0);
@@ -775,6 +794,7 @@ public final class ModuleSettings {
             previewWallUntil = source.getLong(KEY_PILL_PREVIEW_UNTIL, 0L);
             if (!placementPreviewActive()) {
                 pillAnchor = clampAnchor(source.getInt(KEY_PILL_ANCHOR, ANCHOR_AUTO));
+                statusCraftLeftPercent = clampLeftPercent(source.getInt(KEY_STATUSCRAFT_LEFT_PERCENT, STATUSCRAFT_LEFT_DEFAULT));
                 pillXDp = Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, source.getInt(KEY_PILL_X_DP, 0)));
                 pillYDp = Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, source.getInt(KEY_PILL_Y_DP, 0)));
                 pillHPct = Math.max(PILL_H_MIN_PCT, Math.min(PILL_H_MAX_PCT, source.getInt(KEY_PILL_H_PCT, 0)));
@@ -790,10 +810,12 @@ public final class ModuleSettings {
                 unfolded = clampedPlacement(source.getInt(KEY_PILL_ANCHOR + UNFOLDED_SUFFIX, pillAnchor),
                         source.getInt(KEY_PILL_X_DP + UNFOLDED_SUFFIX, pillXDp), source.getInt(KEY_PILL_Y_DP + UNFOLDED_SUFFIX, pillYDp),
                         source.getInt(KEY_HOLE_MODE + UNFOLDED_SUFFIX, holeMode), source.getInt(KEY_HOLE_D_DP + UNFOLDED_SUFFIX, holeDDp),
-                        source.getInt(KEY_HOLE_X_DP + UNFOLDED_SUFFIX, holeXDp), source.getInt(KEY_HOLE_Y_DP + UNFOLDED_SUFFIX, holeYDp));
+                        source.getInt(KEY_HOLE_X_DP + UNFOLDED_SUFFIX, holeXDp), source.getInt(KEY_HOLE_Y_DP + UNFOLDED_SUFFIX, holeYDp),
+                        source.getInt(KEY_STATUSCRAFT_LEFT_PERCENT + UNFOLDED_SUFFIX, statusCraftLeftPercent));
             }
             Runnable placementListener = onPlacementChanged;
             if (placementListener != null && (anchorBefore != pillAnchor || xBefore != pillXDp || yBefore != pillYDp
+                    || leftBefore != statusCraftLeftPercent
                     || fullscreenBefore != showInFullscreen || landscapeBefore != showInLandscape || atCameraBefore != landscapeAtCamera
                     || textPaddingBefore != holeTextPaddingDp
                     || unfoldedBefore != java.util.Arrays.hashCode(unfolded) * 31 + (separateUnfolded ? 1 : 0)

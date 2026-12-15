@@ -6,13 +6,15 @@
 
 ## Using StatusCraft Studio
 
-This fork adds **Appearance → Island position and size → Where → Below status bar (StatusCraft Studio)**. You can also search for **StatusCraft**. The default camera position is unchanged. The download buttons below point to the original project. Build this version with `./gradlew assembleDebug` or `gradlew.bat assembleDebug` on Windows.
+Select **Appearance → Island position and size → Where → At camera (StatusCraft Studio)**. You can also search for **StatusCraft**. The right end of the island wraps the camera. Activity icons, text and the second bubble expand to the left. For a visible camera capsule between activities, turn on **Always visible island**.
 
-Start with **Extra space below bar** at **0 dp**. The pill and its touch area start below the system status bar and camera cutout. If your custom layout extends farther down, increase the extra space until the live sample clears the bottom row. The slider uses the existing vertical offset, with negative values ignored in this mode. The separate landscape side-camera option still takes precedence.
+**Space for left icons** reserves 21% of the screen by default. Increase it if your clock or notification icons need more space. Lower it for a longer pill. Power and charging popups stay inside the same boundaries. In a narrow layout, the activity value takes priority over the label. Full cards can still expand below the icons.
 
-The island leaves status icons alone in this position. No StatusCraft permission or package detection is required. To check the result, toggle power saving, open a music card, and pull down the shade from the icon row. You can check animation frame times in **Advanced & troubleshooting → Diagnostics** after several transitions.
+The module uses your screen geometry and the selected margin. It does not read StatusCraft's layout. If your speed indicator reaches the camera itself, leave a little more room around the lens in StatusCraft. Use the camera calibration page to correct a misreported camera position. The separate landscape side-camera option still takes precedence.
 
-The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. It uses the same package name as upstream. If your installed copy uses another signing key, save your settings and custom rules before uninstalling it. Re-enable the module for System UI in LSPosed after installing.
+Only **System UI** needs to be selected in LSPosed. Check the result by toggling power saving, playing music and opening a card. You can see animation frame times in **Advanced & troubleshooting → Diagnostics**.
+
+The download buttons below point to the original project. Build this fork with `./gradlew assembleDebug` or `gradlew.bat assembleDebug` on Windows. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. It uses the same package name as upstream. If your installed copy uses another signing key, save your settings and custom rules before uninstalling it. Re-enable the module for System UI in LSPosed after installing.
 
 <p align="center">
   <b>A Dynamic Island for Samsung One UI.</b><br>

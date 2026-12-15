@@ -148,6 +148,7 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     /** The shade gate value last handed to the host, so an unchanged one is not sent again. */
     private float appliedGate = 1.0f;
     private final Metrics metrics;
+    private final Paint cameraMask = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Springs springs = new Springs();
     private final Scene scene = new Scene(springs);
     private final Paints paints;
@@ -474,7 +475,7 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         maxPillW = metrics.maxPillW;
         fullPillW = metrics.fullPillW();
         // the size the user set reaches the content classes through these copies
-        minPillW = metrics.minPillW;
+        minPillW = metrics.cameraRow() ? Math.min(metrics.minPillW, maxPillW) : metrics.minPillW;
         leadSize = metrics.leadSize;
         bubbleR = metrics.bubbleR;
         if (scene.mode == Mode.COMPACT && scene.primary != null) {
@@ -997,16 +998,24 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     }
 
     /** Matches the drawing clip on the root window, including for System UI's separate hit test. */
-    public void setReservedTop(int pixels) {
-        metrics.reservedTop = pixels;
-        invalidate();
+    public void setStatusCraft(int rowBottom, int left, int right) {
+        metrics.setStatusCraft(rowBottom, left, right);
+        scene.keptWidth = 0;
+        afterMetricsChanged();
+    }
+
+    /** Content ends just before the real lens, even for a full-width charging popup. */
+    float cameraEndInset() {
+        if (!metrics.cameraRow()) return 0f;
+        return metrics.pillH / 2f + holeD / 2f + metrics.holeGap + Math.min(holeTextPadding, dp(16));
     }
 
     /** The part of the window that should receive touches; everything else lets them through. */
     public void getTouchRegion(Region out) {
         footprint.touchRegion(out);
-        if (metrics.reservedTop > 0 && !out.isEmpty()) {
-            out.op(0, 0, metrics.screenW, metrics.reservedTop, Region.Op.DIFFERENCE);
+        if (metrics.cameraRow() && !out.isEmpty()) {
+            out.op(0, 0, metrics.slotLeft, metrics.rowBottom, Region.Op.DIFFERENCE);
+            out.op(metrics.slotRight, 0, metrics.screenW, metrics.rowBottom, Region.Op.DIFFERENCE);
         }
     }
 
@@ -1307,6 +1316,7 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         if(scene.iMode!=null) {
             if (moved != null) canvas.concat(moved);
             scene.iMode.draw(canvas,now());
+            coverCamera(canvas);
             canvas.restoreToCount(save);
             return;
         }
@@ -1314,10 +1324,18 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         float scale = springs.press.value() * (springs.pulse.value() + 1.0f);
         int pillSave = canvas.save();
         if (moved != null) canvas.concat(moved);
-        canvas.scale(scale, scale, pillRect.centerX(), metrics.cy);
+        canvas.scale(scale, scale, metrics.cameraRow() ? metrics.cx : pillRect.centerX(), metrics.cy);
         pillPainter.draw(canvas, pillRect, now());
         canvas.restoreToCount(pillSave);
+        coverCamera(canvas);
         canvas.restoreToCount(save);
+    }
+
+    /** A small opaque core stays over the lens while content slides or morphs into a card. */
+    private void coverCamera(Canvas canvas) {
+        if (!metrics.cameraRow()) return;
+        float radius = Math.min(metrics.pillH / 2f, holeD / 2f + dp(2));
+        canvas.drawCircle(metrics.cx, metrics.cy, radius, cameraMask);
     }
 
     /** One UI "flip font" changes the system typeface at runtime; follow it. */

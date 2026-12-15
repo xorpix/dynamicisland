@@ -105,7 +105,7 @@ final class IMode {
                 a.right+(b.right-a.right)*p,a.bottom+(b.bottom-a.bottom)*p);
     }
 
-    static final class Node {
+    final class Node {
         IslandItem item;
         CompactContent compact;
         BubbleContent bubble;
@@ -128,7 +128,14 @@ final class IMode {
         void bounds(RectF r) {
             float appear=.48f+.52f*IslandView.clamp01(presence.value());
             float width = Math.max(1, w.value()*press.value()*appear), height = Math.max(1, h.value()*press.value()*appear);
-            r.set(x.value()-width/2, y.value()-height/2, x.value()+width/2, y.value()+height/2);
+            float cx = x.value();
+            if (m.cameraRow() && slot == 0) {
+                // Keep the end on the lens while a new activity scales in. A promoted bubble
+                // still travels continuously from its old position as it becomes the main pill.
+                float anchor = m.cameraRight(width) - width / 2;
+                cx = anchor + (cx - anchor) * IslandView.clamp01(iconOnly.value());
+            }
+            r.set(cx-width/2, y.value()-height/2, cx+width/2, y.value()+height/2);
         }
         boolean moving() {
             return !x.isAtRest() || !y.isAtRest() || !w.isAtRest() || !h.isAtRest()
@@ -152,7 +159,8 @@ final class IMode {
     /** The empty pill drawn while there is nothing to show (the "always visible" setting). */
     private void idleBounds(RectF out) {
         float width = m.idleWidth();
-        out.set(m.cx - width / 2, m.cy - m.pillH / 2, m.cx + width / 2, m.cy + m.pillH / 2);
+        float right = m.cameraRow() ? m.cameraRight(width) : m.cx + width / 2;
+        out.set(right - width, m.cy - m.pillH / 2, right, m.cy + m.pillH / 2);
     }
 
     /** True when the empty pill should stay: nothing is shown, the user wants it, and they did not hide the island. */
@@ -291,6 +299,14 @@ final class IMode {
     private void rowFrame(List<Node> row,RectF main,RectF bubble) {
         float diameter=m.bubbleR*2;
         float width=row.isEmpty() ? m.minPillW : scene.pillWidthFor(row.get(0).compact);
+        if (m.cameraRow()) {
+            width = m.fitCameraWidth(width, row.size() > 1 ? 1 : 0);
+            float right = m.cameraRight(width);
+            main.set(right - width, m.cy - m.pillH / 2, right, m.cy + m.pillH / 2);
+            float edge = main.left - m.bubbleGap;
+            bubble.set(edge - diameter, m.cy - diameter / 2, edge, m.cy + diameter / 2);
+            return;
+        }
         float extra=row.size()>1 ? m.bubbleGap+diameter : 0;
         float margin=m.dp(8);
         width=Math.min(width,Math.max(m.pillH,m.screenW-2*margin-extra));
@@ -804,6 +820,10 @@ final class IMode {
     }
     /** Keep one sampling registration, including when empty, ready for every possible compact slot. */
     void outlineSamplingBounds(RectF out) {
+        if (m.cameraRow()) {
+            out.set(m.slotLeft, m.cy - m.pillH / 2, m.slotRight, m.cy + m.pillH / 2);
+            return;
+        }
         float margin=m.dp(8),extra=m.bubbleGap+m.bubbleR*2;
         float width=Math.min(m.maxPillW,m.screenW-margin*2-extra);
         float cx=Math.max(margin+width/2,Math.min(m.cx,m.screenW-margin-extra-width/2));
@@ -833,6 +853,12 @@ final class IMode {
             if(rect.contains(x,y)) return n.item.key;
         }
         return null;
+    }
+    void restingMain(RectF out) {
+        for (Node n : nodes.values()) {
+            if (n.slot == 0) { out.set(n.target); return; }
+        }
+        idleBounds(out);
     }
     void mainBounds(RectF out) {
         if(compactPage!=null) { out.set(compactPage.main);return; }
@@ -1030,7 +1056,10 @@ final class IMode {
         }
     }
     private void drawCompact(Canvas canvas,Node n,RectF r,float iconOnly,float alpha) {
-        if(iconOnly<.999f) {
+        if (m.cameraRow() && iconOnly < .999f) {
+            // A second activity reduces the room for text, never the size of the physical cutout.
+            n.compact.draw(canvas, r, alpha * (1 - iconOnly), 1000);
+        } else if(iconOnly<.999f) {
             // A wider capsule adds space between its leading/trailing contents. It must not widen
             // the artwork, glyphs, digits or waveform. Only shrink uniformly while returning to a bubble.
             float scale=Math.max(.001f,Math.min(1,Math.min(r.height()/m.pillH,r.width()/n.compact.desiredWidth())));

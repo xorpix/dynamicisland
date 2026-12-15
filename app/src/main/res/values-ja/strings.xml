@@ -299,8 +299,8 @@
     <string name="pos_left_desc">左端から4分の1の位置に配置</string>
     <string name="pos_right">右</string>
     <string name="pos_right_desc">右端から4分の1の位置に配置</string>
-    <string name="pos_statuscraft">ステータスバーの下（StatusCraft Studio）</string>
-    <string name="pos_statuscraft_gap">ステータスバー下の追加余白</string>
+    <string name="pos_statuscraft">カメラ位置（StatusCraft Studio）</string>
+    <string name="pos_statuscraft_left">左側のアイコン用スペース</string>
     <string name="pos_shift">微調整</string>
     <string name="pos_shift_x">左右</string>
     <string name="pos_shift_y">上下</string>

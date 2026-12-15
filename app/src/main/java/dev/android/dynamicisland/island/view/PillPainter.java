@@ -94,9 +94,9 @@ final class PillPainter {
             bubbleRadius = bubble.width() / 2.0f;
             bubbleX = bubble.centerX();
             bubbleY = bubble.centerY();
-            float pillX = pill.right - r;
+            float pillX = m.cameraRow() ? pill.left + r : pill.right - r;
             float pillY = pill.centerY();
-            float distance = bubbleX - pillX;
+            float distance = m.cameraRow() ? pillX - bubbleX : bubbleX - pillX;
             float touching = r + bubbleRadius;
             float rest = r + m.bubbleGap + m.bubbleR;
             float spread = distance <= touching
@@ -111,7 +111,7 @@ final class PillPainter {
         // the notch shape only holds while the pill rests as the pill: while it merges with a bubble, a card or the
         // shade it is the usual capsule, which those transitions are built on
         boolean notch = pillVisible && !hasBubble && !hasNeck && cardBridge == null && gate >= 0.999f
-                && m.reservedTop == 0 && (scene.mode == Mode.COMPACT || scene.restingShown()) && ModuleSettings.notchStyle();
+                && !m.cameraRow() && (scene.mode == Mode.COMPACT || scene.restingShown()) && ModuleSettings.notchStyle();
         if (notch) {
             NotchShape.body(notchBody, pill, r, m.dp(NOTCH_OVERREACH_DP));
         }
@@ -166,7 +166,7 @@ final class PillPainter {
         if (pillVisible && contentAlpha > IslandView.MIN_VISIBLE_ALPHA) {
             int contentSave = canvas.save();
             if (Math.abs(contentScale - 1.0f) > 0.001f) {
-                canvas.scale(contentScale, contentScale, full.centerX(), full.centerY());
+                canvas.scale(contentScale, contentScale, m.cameraRow() ? m.cx : full.centerX(), full.centerY());
             }
             // the content keeps its full-size layout and is clipped to the (still shrinking) body
             drawPillContent(canvas, full, full.height() / 2.0f, t, contentAlpha);
@@ -257,6 +257,7 @@ final class PillPainter {
         clip.reset();
         clip.addRoundRect(pill, r, r, Path.Direction.CW);
         canvas.clipPath(clip);
+        if (m.cameraRow()) canvas.clipRect(pill.left, pill.top, m.cx - m.holeD / 2 - m.holeGap, pill.bottom);
         if (scene.mainOut != null) {
             drawLayer(canvas, scene.mainOut, pill, t, extraAlpha);
         }

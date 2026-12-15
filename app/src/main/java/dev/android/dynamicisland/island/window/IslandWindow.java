@@ -406,11 +406,13 @@ public final class IslandWindow {
         pushLayout();
     }
 
-    /** Keep the same strip clear for all layers and input, even during overshoot and card drags. */
-    public void setReservedTop(int pixels) {
-        if (root.reservedTop == pixels) return;
-        root.reservedTop = pixels;
-        view.setReservedTop(pixels);
+    /** Keep both icon columns clear across every drawing layer, including card drags. */
+    public void setStatusCraft(int rowBottom, int left, int right) {
+        if (root.rowBottom == rowBottom && root.slotLeft == left && root.slotRight == right) return;
+        root.rowBottom = rowBottom;
+        root.slotLeft = left;
+        root.slotRight = right;
+        view.setStatusCraft(rowBottom, left, right);
         root.invalidate();
         invalidateTouchRegion();
     }
@@ -677,7 +679,7 @@ public final class IslandWindow {
     /** Root view of the window; forwards configuration and inset changes to the {@link Listener}. */
     private static final class Root extends FrameLayout {
         private final Listener listener;
-        private int reservedTop;
+        private int rowBottom, slotLeft, slotRight;
 
         Root(Context context, Listener listener) {
             super(context);
@@ -686,12 +688,13 @@ public final class IslandWindow {
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
-            if (reservedTop == 0) {
+            if (rowBottom == 0) {
                 super.dispatchDraw(canvas);
                 return;
             }
             int save = canvas.save();
-            canvas.clipRect(0, reservedTop, getWidth(), getHeight());
+            canvas.clipOutRect(0, 0, slotLeft, rowBottom);
+            canvas.clipOutRect(slotRight, 0, getWidth(), rowBottom);
             super.dispatchDraw(canvas);
             canvas.restoreToCount(save);
         }

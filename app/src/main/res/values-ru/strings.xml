@@ -299,8 +299,8 @@
     <string name="pos_left_desc">На четверти ширины от левого края</string>
     <string name="pos_right">Справа</string>
     <string name="pos_right_desc">На четверти ширины от правого края</string>
-    <string name="pos_statuscraft">Под строкой состояния (StatusCraft Studio)</string>
-    <string name="pos_statuscraft_gap">Дополнительный отступ снизу</string>
+    <string name="pos_statuscraft">На камере (StatusCraft Studio)</string>
+    <string name="pos_statuscraft_left">Место для значков слева</string>
     <string name="pos_shift">Точная настройка</string>
     <string name="pos_shift_x">По горизонтали</string>
     <string name="pos_shift_y">По вертикали</string>

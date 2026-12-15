@@ -70,28 +70,56 @@ public class UnfoldedPositionTest {
     @Test public void statusCraftPositionSurvivesReloadAndBothPreviewPaths() {
         prefs.edit().clear().putBoolean(ModuleSettings.KEY_SEPARATE_UNFOLDED_POSITION, true)
                 .putInt(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_STATUSCRAFT)
+                .putInt(ModuleSettings.KEY_STATUSCRAFT_LEFT_PERCENT, 23)
+                .putInt(ModuleSettings.KEY_PILL_X_DP, -18).putInt(ModuleSettings.KEY_PILL_Y_DP, 14)
+                .putInt(ModuleSettings.KEY_HOLE_MODE, ModuleSettings.HOLE_MANUAL)
+                .putInt(ModuleSettings.KEY_HOLE_X_DP, 3).putInt(ModuleSettings.KEY_HOLE_Y_DP, 2)
                 .putInt(ModuleSettings.KEY_PILL_ANCHOR + ModuleSettings.UNFOLDED_SUFFIX, ModuleSettings.ANCHOR_LEFT)
                 .commit();
         readAsSystemUi();
         ModuleSettings.setLargeScreen(false);
         assertEquals(ModuleSettings.ANCHOR_STATUSCRAFT, ModuleSettings.pillAnchor());
+        assertEquals(23, ModuleSettings.statusCraftLeftPercent());
+        assertEquals(0, ModuleSettings.pillXDp());
+        assertEquals(0, ModuleSettings.pillYDp());
+        assertEquals(ModuleSettings.HOLE_MANUAL, ModuleSettings.holeMode());
+        assertEquals(3, ModuleSettings.holeXDp());
+        assertEquals(2, ModuleSettings.holeYDp());
         ModuleSettings.setLargeScreen(true);
         assertEquals(ModuleSettings.ANCHOR_LEFT, ModuleSettings.pillAnchor());
+        assertEquals(-18, ModuleSettings.pillXDp());
+        assertEquals(14, ModuleSettings.pillYDp());
+        assertEquals(23, ModuleSettings.statusCraftLeftPercent());
 
         Intent preview = new Intent(ModuleSettings.ACTION_PILL_PREVIEW)
                 .putExtra(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_STATUSCRAFT)
-                .putExtra(ModuleSettings.KEY_PILL_Y_DP, 14);
+                .putExtra(ModuleSettings.KEY_STATUSCRAFT_LEFT_PERCENT, 32);
         ModuleSettings.applyPlacementPreview(preview.putExtra(ModuleSettings.EXTRA_PREVIEW_UNFOLDED, true));
         assertEquals(ModuleSettings.ANCHOR_STATUSCRAFT, ModuleSettings.pillAnchor());
-        assertEquals(14, ModuleSettings.pillYDp());
-        ModuleSettings.setLargeScreen(false);
+        assertEquals(32, ModuleSettings.statusCraftLeftPercent());
         assertEquals(0, ModuleSettings.pillYDp());
+        ModuleSettings.setLargeScreen(false);
+        assertEquals(23, ModuleSettings.statusCraftLeftPercent());
+        preview.putExtra(ModuleSettings.KEY_STATUSCRAFT_LEFT_PERCENT, 19);
         ModuleSettings.applyPlacementPreview(preview.putExtra(ModuleSettings.EXTRA_PREVIEW_UNFOLDED, false));
-        assertEquals(ModuleSettings.ANCHOR_STATUSCRAFT, ModuleSettings.pillAnchor());
+        assertEquals(19, ModuleSettings.statusCraftLeftPercent());
+        ModuleSettings.applyPlacementPreview(preview.putExtra(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_AUTO));
+        assertEquals(-18, ModuleSettings.pillXDp());
         assertEquals(14, ModuleSettings.pillYDp());
+        ModuleSettings.setLargeScreen(true);
+        assertEquals(32, ModuleSettings.statusCraftLeftPercent());
     }
 
-    @Test public void statusCraftSearchOpensPositionWithANonNegativeGap() {
+    @Test public void statusCraftMarginIsClampedOnReloadAndDuringPreview() {
+        prefs.edit().clear().putInt(ModuleSettings.KEY_STATUSCRAFT_LEFT_PERCENT, -40).commit();
+        readAsSystemUi();
+        assertEquals(10, ModuleSettings.statusCraftLeftPercent());
+        ModuleSettings.applyPlacementPreview(new Intent(ModuleSettings.ACTION_PILL_PREVIEW)
+                .putExtra(ModuleSettings.KEY_STATUSCRAFT_LEFT_PERCENT, 100));
+        assertEquals(35, ModuleSettings.statusCraftLeftPercent());
+    }
+
+    @Test public void statusCraftSearchOpensPositionWithAnIndependentPercentageInsteadOfOffsets() {
         prefs.edit().clear().putInt(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_STATUSCRAFT)
                 .putInt(ModuleSettings.KEY_PILL_Y_DP, -8).commit();
         try (var controller = Robolectric.buildActivity(SettingsActivity.class).setup()) {
@@ -99,14 +127,24 @@ public class UnfoldedPositionTest {
             SettingsSearchCatalog catalog = new SettingsSearchCatalog(activity);
             SettingsSearchCatalog.Row row = catalog.rows.get(catalog.engine.search("StatusCraft Studio", 1).get(0).id);
             assertEquals(R.string.pos_where, row.title);
+            assertEquals(R.string.pos_statuscraft_left,
+                    catalog.rows.get(catalog.engine.search(activity.getString(R.string.pos_statuscraft_left), 1).get(0).id).title);
             activity.openSearchResult(row);
             ArrayList<View> matches = new ArrayList<>();
-            activity.page().findViewsWithText(matches, activity.getString(R.string.pos_statuscraft_gap),
+            activity.page().findViewsWithText(matches, activity.getString(R.string.pos_statuscraft_left),
                     View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
-            SeekBar gap = (SeekBar) matches.stream().filter(SeekBar.class::isInstance).findFirst().orElseThrow();
-            assertEquals(0, gap.getProgress());
-            assertEquals(ModuleSettings.PILL_Y_MAX_DP, gap.getMax());
-            assertEquals("opening the page preserves the previous shift", -8, prefs.getInt(ModuleSettings.KEY_PILL_Y_DP, 0));
+            SeekBar space = (SeekBar) matches.stream().filter(SeekBar.class::isInstance).findFirst().orElseThrow();
+            assertEquals(21 - 10, space.getProgress());
+            assertEquals(35 - 10, space.getMax());
+            for (int label : new int[]{R.string.pos_shift_x, R.string.pos_shift_y}) {
+                matches.clear();
+                activity.page().findViewsWithText(matches, activity.getString(label), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+                assertFalse(matches.stream().anyMatch(SeekBar.class::isInstance));
+            }
+            android.view.ViewGroup buttons = (android.view.ViewGroup) space.getParent();
+            buttons.getChildAt(buttons.indexOfChild(space) + 1).performClick();
+            assertEquals(22, prefs.getInt(ModuleSettings.KEY_STATUSCRAFT_LEFT_PERCENT, 0));
+            assertEquals("changing icon space preserves the previous shift", -8, prefs.getInt(ModuleSettings.KEY_PILL_Y_DP, 0));
         }
     }
 
@@ -157,6 +195,8 @@ public class UnfoldedPositionTest {
         SharedPreferences p = ModuleSettings.openStore(activity);
         assertTrue(screen.editsUnfolded());
         assertEquals(ModuleSettings.KEY_PILL_X_DP + ModuleSettings.UNFOLDED_SUFFIX, screen.storedKey(ModuleSettings.KEY_PILL_X_DP));
+        assertEquals(ModuleSettings.KEY_STATUSCRAFT_LEFT_PERCENT + ModuleSettings.UNFOLDED_SUFFIX,
+                screen.storedKey(ModuleSettings.KEY_STATUSCRAFT_LEFT_PERCENT));
         assertEquals("sizes are shared", ModuleSettings.KEY_PILL_H_PCT, screen.storedKey(ModuleSettings.KEY_PILL_H_PCT));
         p.edit().putInt(ModuleSettings.KEY_PILL_X_DP + ModuleSettings.UNFOLDED_SUFFIX, 33).commit();
         screen.resetPosition();

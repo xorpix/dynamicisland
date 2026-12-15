@@ -308,8 +308,8 @@
     <string name="pos_left_desc">A quarter of the way in from the left edge</string>
     <string name="pos_right">Right</string>
     <string name="pos_right_desc">A quarter of the way in from the right edge</string>
-    <string name="pos_statuscraft">Below status bar (StatusCraft Studio)</string>
-    <string name="pos_statuscraft_gap">Extra space below bar</string>
+    <string name="pos_statuscraft">At camera (StatusCraft Studio)</string>
+    <string name="pos_statuscraft_left">Space for left icons</string>
     <string name="pos_shift">Fine tuning</string>
     <string name="pos_shift_x">Sideways</string>
     <string name="pos_shift_y">Up and down</string>

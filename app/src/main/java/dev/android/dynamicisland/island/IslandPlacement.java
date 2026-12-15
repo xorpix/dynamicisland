@@ -88,7 +88,7 @@ final class IslandPlacement {
     // Geometry is resolved on layout/inset changes. Continuous frames only need these cached dimensions.
     private float currentCenterY;
     private int displayWidth, displayHeight;
-    private boolean belowBar;
+    private boolean statusCraft;
     /** The side camera on the screen and the screen's size, for opening the cards there. */
     private float sideHoleX, sideHoleY, sideHoleR;
     private int sideScreenW, sideScreenH;
@@ -347,23 +347,26 @@ final class IslandPlacement {
         if (updateSideways(width, height)) {
             return;
         }
-        boolean separate = ModuleSettings.pillAnchor() == ModuleSettings.ANCHOR_STATUSCRAFT;
-        int reserved = separate ? reservedStatusBarHeight() : 0;
-        configureStatusBar(reserved);
+        boolean pin = ModuleSettings.pillAnchor() == ModuleSettings.ANCHOR_STATUSCRAFT;
         view.setPillSize(ModuleSettings.pillHeightPercent(), ModuleSettings.pillMinWidthDp(), ModuleSettings.pillMaxWidthDp());
-        float centerX = pillCenterX(width);
-        float barCenter = separate ? 0 : statusBarCenterY();
-        float centerY = separate ? StatusBarClearance.centerY(reserved, view.pillThickness(), density)
-                : barCenter + ModuleSettings.pillYDp() * density;
-        // where the camera hole is: found from the cutout, or set by hand (then the island grows from that spot)
-        boolean onHole = ModuleSettings.pillAnchor() == ModuleSettings.ANCHOR_AUTO && ModuleSettings.pillXDp() == 0 && ModuleSettings.pillYDp() == 0;
-        boolean manualHole = !separate && ModuleSettings.holeMode() == ModuleSettings.HOLE_MANUAL;
-        float holeCenterX = (width / 2.0f) + (manualHole ? ModuleSettings.holeXDp() * density : 0.0f);
+        float barCenter = statusBarCenterY();
+        boolean onHole = pin || (ModuleSettings.pillAnchor() == ModuleSettings.ANCHOR_AUTO
+                && ModuleSettings.pillXDp() == 0 && ModuleSettings.pillYDp() == 0);
+        boolean manualHole = ModuleSettings.holeMode() == ModuleSettings.HOLE_MANUAL;
+        float holeCenterX = width / 2.0f + (manualHole ? ModuleSettings.holeXDp() * density : 0.0f);
         float holeCenterY = barCenter + (manualHole ? ModuleSettings.holeYDp() * density : 0.0f);
-        if (onHole && manualHole) {
-            centerX = holeCenterX;
-            centerY = holeCenterY;
+        // A StatusCraft row never inherits a shift from a different anchor. Prefer the physical top
+        // cutout, retaining the calibrated position on devices that publish an inaccurate bounding box.
+        DisplayCutout cutout = pin ? window.displayCutout() : null;
+        Rect top = cutout == null ? null : cutout.getBoundingRectTop();
+        if (pin && !manualHole && top != null && !top.isEmpty()
+                && Math.abs(top.exactCenterX() - width / 2f) < density * CUTOUT_CENTER_TOLERANCE_DP) {
+            holeCenterX = top.exactCenterX();
+            // A safe inset rectangle can extend to the top of the screen, above the lens itself.
+            if (top.top > 0) holeCenterY = top.exactCenterY();
         }
+        float centerX = pin || (onHole && manualHole) ? holeCenterX : pillCenterX(width);
+        float centerY = pin || (onHole && manualHole) ? holeCenterY : barCenter + ModuleSettings.pillYDp() * density;
         currentCenterY = centerY;
         boolean landscape = width > height;
         if (landscape) {
@@ -387,8 +390,17 @@ final class IslandPlacement {
                     break;
             }
         }
+        if (pin && holeD <= 0) holeD = ModuleSettings.HOLE_D_DEFAULT_DP * density;
         view.setHoleTextPadding(ModuleSettings.holeTextPaddingDp());
         view.setGeometry(width, centerX, centerY, holeD, tablet);
+        if (pin) {
+            float thickness = view.pillThickness();
+            configureStatusBar(reservedStatusBarHeight(cutout),
+                    StatusBarClearance.left(width, ModuleSettings.statusCraftLeftPercent(), centerX, thickness),
+                    StatusBarClearance.right(width, centerX, thickness, density));
+        } else {
+            configureStatusBar(0, 0, 0);
+        }
         // while the settings page is open the hole set by hand is drawn as a ring, to line it up with the real camera
         boolean marker = manualHole && ModuleSettings.placementPreviewActive();
         view.setHoleMarker(marker ? holeCenterX : -1.0f, holeCenterY, ModuleSettings.holeDiameterDp() * density);
@@ -424,7 +436,7 @@ final class IslandPlacement {
         if (edge == IslandWindow.SIDE_NONE) {
             return false;
         }
-        configureStatusBar(0); // explicit landscape placement at a side camera
+        configureStatusBar(0, 0, 0); // explicit landscape placement at a side camera
         float[] centre = sidewaysCentre(edge, hole, width, height);
         currentCenterY = centre[1];
         sideHoleX = hole.exactCenterX();
@@ -595,24 +607,22 @@ final class IslandPlacement {
     }
 
     /** Keep the custom status bar independent of both wide popups and per-icon fades. */
-    private void configureStatusBar(int reserved) {
+    private void configureStatusBar(int reserved, int left, int right) {
         boolean separate = reserved > 0;
-        if (separate && !belowBar) fader.detach();
-        belowBar = separate;
+        if (separate && !statusCraft) fader.detach();
+        statusCraft = separate;
         if (!separate && statusBarView != null) fader.attach(statusBarView);
-        window.setReservedTop(reserved);
+        window.setStatusCraft(reserved, left, right);
     }
 
-    private int reservedStatusBarHeight() {
+    private int reservedStatusBarHeight(DisplayCutout cutout) {
         int bottom = 0;
         if (statusBarView != null && statusBarView.isAttachedToWindow() && statusBarView.getHeight() > 0) {
             statusBarView.getLocationOnScreen(screenPos);
             bottom = screenPos[1] + statusBarView.getHeight();
         }
-        DisplayCutout cutout = window.displayCutout();
         int cutoutBottom = cutout == null ? 0 : Math.max(cutout.getSafeInsetTop(), cutout.getBoundingRectTop().bottom);
-        return StatusBarClearance.reservedTop(window.statusBarInsetTop(), cutoutBottom, bottom, statusBarHeight(),
-                ModuleSettings.pillYDp(), density);
+        return StatusBarClearance.rowBottom(window.statusBarInsetTop(), cutoutBottom, bottom, statusBarHeight());
     }
 
     /** Diameter of the visible camera hole when it sits at the screen centre, else 0. */
@@ -689,8 +699,10 @@ final class IslandPlacement {
         float pillHeight = Math.max(scratch.height(), density * MIN_EXIT_TARGET_HEIGHT_DP);
         float portraitY = centerYPortrait > 0.0f ? centerYPortrait : FALLBACK_CENTER_Y_PORTRAIT_DP * density;
         float landscapeY = centerYLandscape > 0.0f ? centerYLandscape : FALLBACK_CENTER_Y_LANDSCAPE_DP * density;
-        exit.push(exitPackages, pillRect(shortSide, portraitY, pillWidth, pillHeight),
-                pillRect(longSide, landscapeY, pillWidth, pillHeight), force);
+        Rect portraitTarget = pillRect(shortSide, portraitY, pillWidth, pillHeight);
+        Rect landscapeTarget = pillRect(longSide, landscapeY, pillWidth, pillHeight);
+        if (statusCraft) scratch.roundOut(portrait ? portraitTarget : landscapeTarget);
+        exit.push(exitPackages, portraitTarget, landscapeTarget, force);
     }
 
     private static Rect pillRect(float screenWidth, float centerY, float pillWidth, float pillHeight) {
@@ -727,7 +739,7 @@ final class IslandPlacement {
         boolean hidden = view.isFullyHidden();
         if (sleeping && hidden) window.stopBackdropSampling();
         window.setShown(true);
-        if (!belowBar && !view.shadePulled()) {
+        if (!statusCraft && !view.shadePulled()) {
             view.getCoverageBounds(scratch);
             // turned at a camera on the side, the island is nowhere near the status bar icons
             boolean upright = !window.turned();

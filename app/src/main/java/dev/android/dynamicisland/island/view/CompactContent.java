@@ -27,6 +27,8 @@ public final class CompactContent extends Content {
     float trailW;
     String leadingLabel;
     float leadingLabelW;
+    /** Width of the essential leading artwork (both logos for sports) in the one-sided layout. */
+    private float cameraArtW;
     private final dev.android.dynamicisland.island.graphics.BatteryBar bar = new dev.android.dynamicisland.island.graphics.BatteryBar();
     private final Paint.FontMetrics metrics = new Paint.FontMetrics();
 
@@ -50,6 +52,8 @@ public final class CompactContent extends Content {
         }
         leadingLabel = null;
         leadingLabelW = 0;
+        float inset = owner.cameraEndInset();
+        if (inset > 0) return measureCameraRow(text, inset);
         if (!turned() && item.compactLabel != null && item.trailing == IslandItem.Trailing.TEXT
                 && !item.compactLabel.toString().equals(text)) {
             float lead = wideBattery() ? 0 : owner.leadSize + owner.innerGap;
@@ -148,7 +152,10 @@ public final class CompactContent extends Content {
     @Override
     float desiredWidth() {
         float width;
-        if (owner.holeD > 0.0f) {
+        float inset = owner.cameraEndInset();
+        if (inset > 0) {
+            width = owner.padding + cameraRowWidth() + inset;
+        } else if (owner.holeD > 0.0f) {
             // both sides get the width of the wider one, so the pill stays symmetric around the hole
             float side = Math.max(leadingWidth(), trailW);
             float extra = trailW > 0 ? holeClearance() : 0;
@@ -198,6 +205,11 @@ public final class CompactContent extends Content {
         if (item.trailing == IslandItem.Trailing.CHRONOMETER) {
             trailText = owner.trailingString(item);
         }
+        float inset = owner.cameraEndInset();
+        if (inset > 0) {
+            drawCameraRow(c, shape, alpha, inset);
+            return;
+        }
         float midY = shape.centerY();
         float lead = Math.min(owner.leadSize, shape.height() * 0.8f);
         if (teams) {
@@ -236,6 +248,112 @@ public final class CompactContent extends Content {
         if (trailW > 0.0f) {
             owner.drawTrailing(c, item, trailText, shape.right - owner.padding, midY, trailW, alpha);
         }
+    }
+
+    /** The camera occupies the rounded right end. Keep the icon and value together on its left. */
+    private boolean measureCameraRow(String text, float inset) {
+        float old = trailW;
+        float gap = owner.innerGap;
+        float room = Math.max(0, widthCap() - inset - owner.padding);
+        boolean battery = wideBattery();
+        cameraArtW = teams ? 2 * owner.leadSize + gap : battery ? barW() : owner.leadSize;
+        float valueRoom = Math.max(owner.dp(MIN_TRAILING_DP), room - cameraArtW - gap);
+        if (teams) {
+            scoreA = scoreB = null;
+            // Never present a truncated score as the result.
+            if (item.trailing != IslandItem.Trailing.TEXT) text = null;
+            scoreW = text == null ? 0 : owner.trailPaint.measureText(text);
+            trailW = scoreW;
+        } else {
+            if (!battery && text != null && item.trailing == IslandItem.Trailing.TEXT && !DigitClock.isClock(text)) {
+                text = TextUtils.ellipsize(text, owner.trailPaint, valueRoom, TextUtils.TruncateAt.END).toString();
+                if ("…".equals(text)) text = null;
+            }
+            trailW = owner.trailingWidth(item, text);
+            float spare = room - cameraArtW - (trailW > 0 ? gap + trailW : 0);
+            if (owner.hasRecordingWaveform(item)) {
+                cameraArtW = Math.max(cameraArtW, Math.min(owner.dp(42), cameraArtW + spare));
+            } else if (item.compactLabel != null && item.trailing == IslandItem.Trailing.TEXT
+                    && !item.compactLabel.toString().equals(text) && spare - gap >= owner.dp(16)) {
+                String label = TextUtils.ellipsize(item.compactLabel, owner.trailPaint,
+                        Math.min(owner.dp(96), spare - gap), TextUtils.TruncateAt.END).toString();
+                if (!label.isEmpty() && !"…".equals(label)) {
+                    leadingLabel = label;
+                    leadingLabelW = owner.trailPaint.measureText(label);
+                }
+            }
+        }
+        trailText = text;
+        return Math.abs(old - trailW) > 0.5f;
+    }
+
+    private float cameraRowWidth() {
+        return cameraArtW + (trailW > 0 ? owner.innerGap + trailW : 0)
+                + (leadingLabel != null ? owner.innerGap + leadingLabelW : 0);
+    }
+
+    /** A bubble or an animation can narrow the shape after measurement. Drop the label first,
+     * then shrink the icon and value together. Fixed-size indicators such as waveforms need the
+     * same canvas scale as text. No string layout or ellipsizing in the drawing loop. */
+    private void drawCameraRow(Canvas c, RectF shape, float alpha, float inset) {
+        float right = shape.right - inset;
+        float left = shape.left + owner.padding;
+        float room = right - left;
+        if (room <= 0 || cameraArtW <= 0) return;
+        float y = shape.centerY();
+        float gap = owner.innerGap;
+        // Fade across the last half-gap so spring overshoot cannot flash the label on and off.
+        float label = leadingLabel == null ? 0 : IslandView.clamp01(1 + (room - cameraRowWidth()) / (gap * .5f));
+        boolean recording = owner.hasRecordingWaveform(item);
+        float art = recording ? Math.min(cameraArtW, Math.max(owner.leadSize, room - gap - trailW)) : cameraArtW;
+        float required = art + (trailW > 0 ? gap + trailW : 0);
+        boolean value = trailW > 0 && room >= required * IconPainter.MIN_TURNED_TEXT_SCALE;
+        // A running clock may gain an hour digit while the second bubble is present.
+        boolean timeOnly = !value && item.trailing == IslandItem.Trailing.CHRONOMETER
+                && trailW > 0 && room >= trailW * IconPainter.MIN_TURNED_TEXT_SCALE;
+        if (!value) required = timeOnly ? trailW : art;
+        float scale = Math.min(1, room / required);
+        int save = c.save();
+        try {
+            c.clipRect(left, shape.top, right, shape.bottom);
+            c.scale(scale, scale, left, y);
+            right = left + room / scale;
+            if (timeOnly) {
+                owner.drawTrailing(c, item, trailText, (left + right + trailW) / 2, y, trailW, alpha);
+                return;
+            }
+            if (!value && label == 0) left += (right - left - art) / 2;
+            if (teams) {
+                float size = owner.leadSize;
+                float top = y - size / 2;
+                owner.drawDrawable(c, item.leftImage, true, 0, left, top, size, alpha, size * .14f);
+                owner.drawDrawable(c, item.rightImage, true, 0, value ? right - size : left + size + gap,
+                        top, size, alpha, size * .14f);
+                if (value) drawRowText(c, trailText, (left + right - scoreW) / 2, y, alpha);
+                return;
+            }
+            if (wideBattery()) {
+                bar.draw(c, right, y, barH(), item.batteryPercent, item.fillAccent(), alpha);
+                right -= cameraArtW + gap;
+            } else {
+                if (recording) {
+                    owner.drawRecordingWaveform(c, item, left, y, art, owner.leadSize * .9f, alpha);
+                } else {
+                    owner.drawLeadingMono(c, item, left, y, owner.leadSize, alpha);
+                }
+                left += art + gap;
+            }
+            if (label > 0) drawRowText(c, leadingLabel, left, y, alpha * label);
+            if (value) owner.drawTrailing(c, item, trailText, right, y, trailW, alpha);
+        } finally {
+            c.restoreToCount(save);
+        }
+    }
+
+    private void drawRowText(Canvas c, String text, float left, float y, float alpha) {
+        owner.trailPaint.setColor(Colors.withAlpha(Colors.WHITE, alpha));
+        owner.trailPaint.getFontMetrics(metrics);
+        c.drawText(text, left, y - (metrics.ascent + metrics.descent) / 2, owner.trailPaint);
     }
 
     private void drawTeams(Canvas c, RectF shape, float midY, float lead, float alpha) {

@@ -299,8 +299,8 @@
     <string name="pos_left_desc">位于屏幕左侧四分之一处</string>
     <string name="pos_right">右侧</string>
     <string name="pos_right_desc">位于屏幕右侧四分之一处</string>
-    <string name="pos_statuscraft">状态栏下方（StatusCraft Studio）</string>
-    <string name="pos_statuscraft_gap">状态栏下方的额外间距</string>
+    <string name="pos_statuscraft">摄像头位置（StatusCraft Studio）</string>
+    <string name="pos_statuscraft_left">左侧图标预留空间</string>
     <string name="pos_shift">微调</string>
     <string name="pos_shift_x">水平偏移</string>
     <string name="pos_shift_y">垂直偏移</string>
