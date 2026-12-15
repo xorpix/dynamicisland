@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.content.SharedPreferences;
+import android.view.Choreographer;
 import dev.android.dynamicisland.island.feedback.AudioLevels;
 import dev.android.dynamicisland.island.graphics.ArtworkPalette;
 import dev.android.dynamicisland.island.model.IslandItem;
@@ -16,6 +17,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
 import org.robolectric.util.ReflectionHelpers;
 import dev.android.dynamicisland.settings.ModuleSettings;
 
@@ -116,6 +118,10 @@ public class GlowMotionTest {
     }
 
     @Test public void allCompactBodiesShareTheRealSessionAndFadeOutWithoutAColourJump() {
+        // A playing session requests more frames even when both visible items are static.
+        // Use a single frame source, as in FrameAllocationTest, instead of draining a live animation.
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
+        ShadowChoreographer.setPaused(true);
         android.app.Activity activity=org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().get();
         SharedPreferences prefs=activity.getSharedPreferences("shared-glow",0);
         ModuleSettings.configurePreview(prefs);
@@ -155,9 +161,9 @@ public class GlowMotionTest {
     private void frames(IslandView view,int count){
         for(int i=0;i<count;i++){
             org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(16));
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             view.layout(0,0,600,150);
             view.doFrame(SystemClock.uptimeMillis()*1_000_000L);
+            Choreographer.getInstance().removeFrameCallback(view);
         }
     }
     private Bitmap capture(IslandView view){
