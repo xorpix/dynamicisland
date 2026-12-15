@@ -299,6 +299,8 @@
     <string name="pos_left_desc">왼쪽 끝에서 화면 너비의 4분의 1 지점</string>
     <string name="pos_right">오른쪽</string>
     <string name="pos_right_desc">오른쪽 끝에서 화면 너비의 4분의 1 지점</string>
+    <string name="pos_statuscraft">상태바 아래 (StatusCraft Studio)</string>
+    <string name="pos_statuscraft_gap">상태바 아래 추가 여백</string>
     <string name="pos_shift">미세 조정</string>
     <string name="pos_shift_x">좌우</string>
     <string name="pos_shift_y">위아래</string>

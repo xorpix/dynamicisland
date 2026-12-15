@@ -6,6 +6,10 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.view.View;
+import android.widget.SeekBar;
+import dev.android.dynamicisland.R;
+import java.util.ArrayList;
 import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -61,6 +65,49 @@ public class UnfoldedPositionTest {
         assertEquals(40, ModuleSettings.holeXDp());
         assertEquals("never set for the unfolded screen: the shared value", 2, ModuleSettings.pillYDp());
         assertEquals(ModuleSettings.HOLE_MANUAL, ModuleSettings.holeMode());
+    }
+
+    @Test public void statusCraftPositionSurvivesReloadAndBothPreviewPaths() {
+        prefs.edit().clear().putBoolean(ModuleSettings.KEY_SEPARATE_UNFOLDED_POSITION, true)
+                .putInt(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_STATUSCRAFT)
+                .putInt(ModuleSettings.KEY_PILL_ANCHOR + ModuleSettings.UNFOLDED_SUFFIX, ModuleSettings.ANCHOR_LEFT)
+                .commit();
+        readAsSystemUi();
+        ModuleSettings.setLargeScreen(false);
+        assertEquals(ModuleSettings.ANCHOR_STATUSCRAFT, ModuleSettings.pillAnchor());
+        ModuleSettings.setLargeScreen(true);
+        assertEquals(ModuleSettings.ANCHOR_LEFT, ModuleSettings.pillAnchor());
+
+        Intent preview = new Intent(ModuleSettings.ACTION_PILL_PREVIEW)
+                .putExtra(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_STATUSCRAFT)
+                .putExtra(ModuleSettings.KEY_PILL_Y_DP, 14);
+        ModuleSettings.applyPlacementPreview(preview.putExtra(ModuleSettings.EXTRA_PREVIEW_UNFOLDED, true));
+        assertEquals(ModuleSettings.ANCHOR_STATUSCRAFT, ModuleSettings.pillAnchor());
+        assertEquals(14, ModuleSettings.pillYDp());
+        ModuleSettings.setLargeScreen(false);
+        assertEquals(0, ModuleSettings.pillYDp());
+        ModuleSettings.applyPlacementPreview(preview.putExtra(ModuleSettings.EXTRA_PREVIEW_UNFOLDED, false));
+        assertEquals(ModuleSettings.ANCHOR_STATUSCRAFT, ModuleSettings.pillAnchor());
+        assertEquals(14, ModuleSettings.pillYDp());
+    }
+
+    @Test public void statusCraftSearchOpensPositionWithANonNegativeGap() {
+        prefs.edit().clear().putInt(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_STATUSCRAFT)
+                .putInt(ModuleSettings.KEY_PILL_Y_DP, -8).commit();
+        try (var controller = Robolectric.buildActivity(SettingsActivity.class).setup()) {
+            SettingsActivity activity = controller.get();
+            SettingsSearchCatalog catalog = new SettingsSearchCatalog(activity);
+            SettingsSearchCatalog.Row row = catalog.rows.get(catalog.engine.search("StatusCraft Studio", 1).get(0).id);
+            assertEquals(R.string.pos_where, row.title);
+            activity.openSearchResult(row);
+            ArrayList<View> matches = new ArrayList<>();
+            activity.page().findViewsWithText(matches, activity.getString(R.string.pos_statuscraft_gap),
+                    View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            SeekBar gap = (SeekBar) matches.stream().filter(SeekBar.class::isInstance).findFirst().orElseThrow();
+            assertEquals(0, gap.getProgress());
+            assertEquals(ModuleSettings.PILL_Y_MAX_DP, gap.getMax());
+            assertEquals("opening the page preserves the previous shift", -8, prefs.getInt(ModuleSettings.KEY_PILL_Y_DP, 0));
+        }
     }
 
     @Test public void withTheOptionOffEveryScreenSharesOnePosition() {

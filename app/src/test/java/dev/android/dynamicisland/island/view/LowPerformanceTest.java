@@ -99,6 +99,22 @@ public class LowPerformanceTest {
         lighter("stillMusic",false);lighter("staticWaveform",true);assertTrue(view.shadeMediaAnimating(item));
     }
 
+    @Test public void classicGlowKeepsMovingBehindAStaticPillUntilMusicEffectsAreStopped() {
+        lighter("ambientGlow",true);
+        IslandItem status = new IslandItem("status");
+        status.title = "Status";
+        IslandView view = view(status);
+        assertFalse(view.usesIMotion());
+        view.setGlowSession(music());
+        settle(view);
+        assertFalse(view.interactiveMotion());
+        assertTrue((boolean)ReflectionHelpers.getField(view,"frameScheduled"));
+        assertEquals(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT,view.getRequestedFrameRate(),0f);
+        lighter("stillMusic",true);
+        settle(view);
+        assertFalse((boolean)ReflectionHelpers.getField(view,"frameScheduled"));
+    }
+
     @Test public void limitingTheFrameRateStopsTheHighRefreshRequestToo() {
         IslandItem item=music();IslandView view=view(item);view.peek(item,60000);
         ShadowSystemClock.advanceBy(Duration.ofMillis(16));view.doFrame(SystemClock.uptimeMillis()*1_000_000L);

@@ -31,8 +31,8 @@ jobs:
           python3 scripts/translations.py check
           python3 -m unittest discover -s scripts/tests
 
-      - name: Regression tests and APK build
-        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+      - name: Regression tests and APK builds
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease assembleDebug
 
       - name: Verify framework stubs are not packaged
         run: |
@@ -46,6 +46,15 @@ jobs:
             echo 'Compile-only framework stub must never be packaged into the APK'
             exit 1
           fi
+
+      - name: Debug APK for device testing
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DynamicIsland-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Test reports
         if: always()

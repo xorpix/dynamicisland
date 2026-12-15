@@ -81,7 +81,7 @@ public final class ModuleSettings {
     /** A swipe up on the small pill hides it (iMotion). On by default; off keeps the pill where it is. */
     public static final String KEY_SWIPE_UP_HIDES = "swipe_up_hides";
     public static final String KEY_SWIPE_DOWN_OPENS = "swipe_down_opens";
-    /** Where the island sits: {@link #ANCHOR_AUTO} (on the camera hole), the middle, the left or the right of the status bar. */
+    /** The island can sit on the camera, along the status bar or below a custom status bar. */
     public static final String KEY_PILL_ANCHOR = "pill_anchor";
     /** Outline policy: automatic contrast detection, always visible, or never drawn. */
     public static final String KEY_PILL_OUTLINE = "pill_outline";
@@ -143,6 +143,7 @@ public final class ModuleSettings {
     public static final int ANCHOR_CENTER = 1;
     public static final int ANCHOR_LEFT = 2;
     public static final int ANCHOR_RIGHT = 3;
+    public static final int ANCHOR_STATUSCRAFT = 4;
     public static final int PILL_X_MAX_DP = 160;
     public static final int PILL_Y_MIN_DP = -16;
     public static final int PILL_Y_MAX_DP = 64;
@@ -357,7 +358,7 @@ public final class ModuleSettings {
             holeDDp = Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, i.getIntExtra(KEY_HOLE_D_DP, holeDDp)));
             holeXDp = Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, i.getIntExtra(KEY_HOLE_X_DP, holeXDp)));
             holeYDp = Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, i.getIntExtra(KEY_HOLE_Y_DP, holeYDp)));
-            pillAnchor = Math.max(ANCHOR_AUTO, Math.min(ANCHOR_RIGHT, i.getIntExtra(KEY_PILL_ANCHOR, pillAnchor)));
+            pillAnchor = clampAnchor(i.getIntExtra(KEY_PILL_ANCHOR, pillAnchor));
             pillXDp = Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, i.getIntExtra(KEY_PILL_X_DP, pillXDp)));
             pillYDp = Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, i.getIntExtra(KEY_PILL_Y_DP, pillYDp)));
         }
@@ -470,8 +471,12 @@ public final class ModuleSettings {
         return own != null ? own : shared;
     }
 
+    static int clampAnchor(int anchor) {
+        return Math.max(ANCHOR_AUTO, Math.min(ANCHOR_STATUSCRAFT, anchor));
+    }
+
     private static int[] clampedPlacement(int anchor, int x, int y, int mode, int d, int hx, int hy) {
-        return new int[] {Math.max(ANCHOR_AUTO, Math.min(ANCHOR_RIGHT, anchor)), Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, x)),
+        return new int[] {clampAnchor(anchor), Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, x)),
                 Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, y)), Math.max(HOLE_AUTO, Math.min(HOLE_NONE, mode)),
                 Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, d)), Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, hx)),
                 Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, hy))};
@@ -769,7 +774,7 @@ public final class ModuleSettings {
             boolean previewBefore = placementPreviewActive();
             previewWallUntil = source.getLong(KEY_PILL_PREVIEW_UNTIL, 0L);
             if (!placementPreviewActive()) {
-                pillAnchor = Math.max(ANCHOR_AUTO, Math.min(ANCHOR_RIGHT, source.getInt(KEY_PILL_ANCHOR, ANCHOR_AUTO)));
+                pillAnchor = clampAnchor(source.getInt(KEY_PILL_ANCHOR, ANCHOR_AUTO));
                 pillXDp = Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, source.getInt(KEY_PILL_X_DP, 0)));
                 pillYDp = Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, source.getInt(KEY_PILL_Y_DP, 0)));
                 pillHPct = Math.max(PILL_H_MIN_PCT, Math.min(PILL_H_MAX_PCT, source.getInt(KEY_PILL_H_PCT, 0)));

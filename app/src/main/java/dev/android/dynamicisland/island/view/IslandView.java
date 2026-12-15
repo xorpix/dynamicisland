@@ -193,6 +193,7 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     private boolean renderingPaused;
     private long touchActiveUntil;
     private boolean frameScheduled;
+    private boolean delayedAmbientFrame;
     private static final int MAX_FAILED_FRAMES = 3;
     private int failedFrames;
     private long lastFrameNanos;
@@ -255,11 +256,22 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     }
 
     void scheduleFrame() {
-        if (!frameScheduled && !renderingPaused) {
-            frameScheduled = true;
-            long delay = framePacer.delayMillis(ModuleSettings.limitFrameRate(), interactiveMotion(), System.nanoTime());
-            choreographer.postFrameCallbackDelayed(this, delay);
+        if (renderingPaused || (frameScheduled && !delayedAmbientFrame)) return;
+        boolean limited = ModuleSettings.limitFrameRate();
+        boolean interactive = limited && interactiveMotion();
+        if (frameScheduled) {
+            // Promote a queued 30 fps callback once. Further touch samples share that same frame.
+            if (limited && !interactive) return;
+            choreographer.removeFrameCallback(this);
         }
+        enqueueFrame(limited, interactive);
+    }
+
+    private void enqueueFrame(boolean limited, boolean interactive) {
+        long delay = limited ? framePacer.callbackDelayMillis(interactive, System.nanoTime()) : 0;
+        delayedAmbientFrame = delay > 0 && !interactive;
+        frameScheduled = true;
+        choreographer.postFrameCallbackDelayed(this, delay);
     }
 
     /** Keep direct manipulation and structural transitions responsive; ambient motion uses the smaller budget. */
@@ -268,6 +280,8 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         if (scene.iMode != null && scene.iMode.animating()) return true;
         if (t < touchActiveUntil || springs.animating() || buttons.animating() || seekBody != null || sliderBody != null
                 || scene.mainOut != null || scene.bubbleOut != null
+                || scene.mainIn != null && !scene.mainIn.settled(t)
+                || scene.bubbleIn != null && !scene.bubbleIn.settled(t)
                 || scene.contentHandoff != null && !scene.contentHandoff.finished(t)) return true;
         for (int i = 0, n = scene.cards.size(); i < n; i++) {
             Card c = scene.cards.get(i);
@@ -279,8 +293,6 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     /** Wake an input-driven frame even if a slower ambient callback was already queued. */
     private void touchFrame() {
         touchActiveUntil = now() + 250;
-        choreographer.removeFrameCallback(this);
-        frameScheduled = false;
         scheduleFrame();
     }
 
@@ -984,9 +996,18 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         return region.contains(Math.round(p[0]), Math.round(p[1]));
     }
 
+    /** Matches the drawing clip on the root window, including for System UI's separate hit test. */
+    public void setReservedTop(int pixels) {
+        metrics.reservedTop = pixels;
+        invalidate();
+    }
+
     /** The part of the window that should receive touches; everything else lets them through. */
     public void getTouchRegion(Region out) {
         footprint.touchRegion(out);
+        if (metrics.reservedTop > 0 && !out.isEmpty()) {
+            out.op(0, 0, metrics.screenW, metrics.reservedTop, Region.Op.DIFFERENCE);
+        }
     }
 
     // ---- frame loop ----------------------------------------------------------------------------------------------
@@ -995,16 +1016,18 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     public void doFrame(long frameTimeNanos) {
         frameScheduled = false;
         if (renderingPaused) return;
-        if (!framePacer.allow(ModuleSettings.limitFrameRate(), interactiveMotion(), frameTimeNanos)) {
-            scheduleFrame();
+        boolean limited = ModuleSettings.limitFrameRate();
+        boolean interactive = interactiveMotion();
+        if (!framePacer.allow(limited, interactive, frameTimeNanos)) {
+            enqueueFrame(limited, interactive);
             return;
         }
         BlurGovernor.INSTANCE.onFrame(frameTimeNanos, SystemClock.uptimeMillis());
-        noteFrame(frameTimeNanos);
+        noteFrame(frameTimeNanos, interactive);
         try {
             step(frameTimeNanos);
             failedFrames = 0;
-            boostFrameRate(!ModuleSettings.limitFrameRate() && interactiveMotion());
+            boostFrameRate(frameScheduled && !limited && interactiveMotion());
         } catch (Throwable t) {
             lastFrameNanos = 0L;
             XLog.once("IslandView.doFrame", t);
@@ -1031,15 +1054,14 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     }
 
     /** Keeps count of how evenly the animation frames arrive, for the diagnostics report. */
-    private void noteFrame(long frameTimeNanos) {
-        frameStats.onFrame(frameTimeNanos, interactiveMotion());
+    private void noteFrame(long frameTimeNanos, boolean interactive) {
+        frameStats.onFrame(frameTimeNanos, interactive);
         if (!frameStats.due(frameTimeNanos)) return;
         String report = frameStats.reportIfDue(frameTimeNanos, getDisplay() == null ? 0f : getDisplay().getRefreshRate());
         if (report != null) dev.android.dynamicisland.xposed.Diagnostics.fact("island animation frames", report);
     }
 
     private void step(long frameTimeNanos) {
-        frameScheduled = false;
         if (scene.frozenByShade()) {
             lastFrameNanos = 0L;
             if (scene.sleeping && isFullyHidden()) {
@@ -1075,14 +1097,15 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         active |= scene.mainOut != null || scene.bubbleOut != null;
         active |= scene.mainIn != null && !scene.mainIn.settled(t);
         active |= scene.bubbleIn != null && !scene.bubbleIn.settled(t);
-        active |= hasContinuousMotion(dt);
+        active |= hasContinuousMotion(dt, t);
         if (scene.sleeping && isFullyHidden()) director.finishSleeping();
         stackPainter.placeBlurs();
         remote.sync();
         if (isFullyHidden()) ticker.cancel(); else scheduleTick();
         invalidate();
         notifyHost();
-        if (active && !isFullyHidden() && !scene.frozenByShade()) {
+        // Removing the final card can start the return pulse and outline after springs.step().
+        if ((active || springs.animating()) && !isFullyHidden() && !scene.frozenByShade()) {
             scheduleFrame();
         } else {
             lastFrameNanos = 0L;
@@ -1094,27 +1117,28 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
      *
      * @return true while something keeps the frame loop alive
      */
-    private boolean hasContinuousMotion(float dt) {
+    private boolean hasContinuousMotion(float dt, long t) {
         if (scene.visibleAlpha() <= 0.01f) {
             return false;
         }
         Layer main = scene.mainIn;
         Layer bubble = scene.bubbleIn;
         boolean need = false;
+        IslandItem waveItem = null;
         if(scene.iMode!=null) {
             List<IslandItem> shown=scene.iMode.visibleItems();
             for(int i=0,n=shown.size();i<n;i++) {
                 IslandItem item=shown.get(i);
                 need |= runningStopwatch(item) || iconPlaying(item);
+                if (waveItem == null && item.trailing == IslandItem.Trailing.WAVEFORM) waveItem = item;
             }
         }
         need |= pillPainter.stepGlow(dt, host.audio());
-        IslandItem waveItem = null;
         if (main != null && scene.mode == Mode.COMPACT) {
             IslandItem it = main.content.item;
-            waveItem = it.trailing == IslandItem.Trailing.WAVEFORM ? it : null;
-            boolean compactMotion=it.pulsingDot | (it.trailing == IslandItem.Trailing.PROGRESS_RING && it.progress < 0.0f);
-            need=scene.iMode==null ? compactMotion : need | compactMotion;
+            if (scene.iMode == null && it.trailing == IslandItem.Trailing.WAVEFORM) waveItem = it;
+            // A static primary item must not stop an in-progress glow fade on the classic pill.
+            need |= it.pulsingDot || (it.trailing == IslandItem.Trailing.PROGRESS_RING && it.progress < 0.0f);
         }
         if (main != null) {
             need |= runningStopwatch(main.content.item) || (main.content.item.isMedia && mediaFx.animating(main.content.item))
@@ -1126,18 +1150,13 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
             need |= it.pulsingDot || runningStopwatch(it) || (it.isMedia && mediaFx.animating(it)) || iconPlaying(it);
         }
         if (sliderSettleKey != null) {
-            need |= now() - sliderSettleStart < SliderBody.SETTLE_MS;
+            need |= t - sliderSettleStart < SliderBody.SETTLE_MS;
         }
         for (int i = 0, n = scene.cards.size(); i < n; i++) {
             Card c = scene.cards.get(i);
             need |= c.item.pulsingDot || c.item.progressIndeterminate || runningStopwatch(c.item) || iconPlaying(c.item)
-                    || c.body.animating(now())
-                    || c.material.animating(now()) || (scene.mode == Mode.EXPANDED && c.item.isMedia && !ModuleSettings.stillMusicEffects());
-        }
-        if(scene.iMode!=null) {
-            waveItem=null;
-            for(IslandItem item:scene.iMode.visibleItems())
-                if(item.trailing==IslandItem.Trailing.WAVEFORM) { waveItem=item; break; }
+                    || c.body.animating(t)
+                    || c.material.animating(t) || (scene.mode == Mode.EXPANDED && c.item.isMedia && !ModuleSettings.stillMusicEffects());
         }
         if (waveItem != null) {
             need |= waveform.step(dt, waveItem, host.audio());
@@ -1203,6 +1222,7 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         clearMaterialBackdrop();
         choreographer.removeFrameCallback(this);
         frameScheduled = false;
+        boostFrameRate(false);
         lastFrameNanos = 0L;
         ticker.cancel();
         framePacer.reset();
@@ -1231,6 +1251,7 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         if (renderingPaused) {
             choreographer.removeFrameCallback(this);
             frameScheduled = false;
+            boostFrameRate(false);
             ticker.cancel();
         } else {
             scheduleTick();

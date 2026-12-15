@@ -2,6 +2,7 @@ package dev.android.dynamicisland.island.window;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
@@ -405,6 +406,15 @@ public final class IslandWindow {
         pushLayout();
     }
 
+    /** Keep the same strip clear for all layers and input, even during overshoot and card drags. */
+    public void setReservedTop(int pixels) {
+        if (root.reservedTop == pixels) return;
+        root.reservedTop = pixels;
+        view.setReservedTop(pixels);
+        root.invalidate();
+        invalidateTouchRegion();
+    }
+
     /** Call when the island's shape changed; re-reads the touchable region on the next frame. */
     public void invalidateTouchRegion() {
         view.getTouchRegion(latestRegion);
@@ -560,6 +570,12 @@ public final class IslandWindow {
         return windowManager.getCurrentWindowMetrics().getBounds();
     }
 
+    /** Stable across transient fullscreen and shade changes. The root may still be unattached. */
+    public int statusBarInsetTop() {
+        WindowInsets insets = root.getRootWindowInsets();
+        return insets == null ? 0 : insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
+    }
+
     public DisplayCutout cutout() {
         WindowInsets insets = root.getRootWindowInsets();
         if (insets != null && insets.getDisplayCutout() != null) {
@@ -661,10 +677,23 @@ public final class IslandWindow {
     /** Root view of the window; forwards configuration and inset changes to the {@link Listener}. */
     private static final class Root extends FrameLayout {
         private final Listener listener;
+        private int reservedTop;
 
         Root(Context context, Listener listener) {
             super(context);
             this.listener = listener;
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            if (reservedTop == 0) {
+                super.dispatchDraw(canvas);
+                return;
+            }
+            int save = canvas.save();
+            canvas.clipRect(0, reservedTop, getWidth(), getHeight());
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(save);
         }
 
         @Override

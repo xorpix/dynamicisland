@@ -32,6 +32,8 @@ final class Metrics {
     /** The user's widest pill in px, 0 = automatic. */
     private float userMaxW;
     int screenW;
+    /** Strip reserved for a separate status bar. Zero outside below-bar placement. */
+    int reservedTop;
     float cx;
     float cy;
     float holeD;

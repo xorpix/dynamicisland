@@ -299,6 +299,8 @@
     <string name="pos_left_desc">A um quarto da borda esquerda</string>
     <string name="pos_right">Direita</string>
     <string name="pos_right_desc">A um quarto da borda direita</string>
+    <string name="pos_statuscraft">Abaixo da barra de status (StatusCraft Studio)</string>
+    <string name="pos_statuscraft_gap">Espaço extra abaixo da barra</string>
     <string name="pos_shift">Ajuste fino</string>
     <string name="pos_shift_x">Lateral</string>
     <string name="pos_shift_y">Para cima e para baixo</string>

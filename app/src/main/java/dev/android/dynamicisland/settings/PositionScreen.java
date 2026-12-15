@@ -45,7 +45,7 @@ final class PositionScreen {
     }
 
     private int anchor() {
-        return stored(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_AUTO);
+        return ModuleSettings.clampAnchor(stored(ModuleSettings.KEY_PILL_ANCHOR, ModuleSettings.ANCHOR_AUTO));
     }
 
     private int value(String key, int def) {
@@ -80,10 +80,14 @@ final class PositionScreen {
         LinearLayout page = activity.page();
         foldableRow(page);
         LinearLayout where = ui.card(page);
-        activity.choice(where, R.string.pos_where, new int[]{R.string.pos_auto, R.string.pos_center, R.string.pos_left, R.string.pos_right},
-                Math.max(0, Math.min(3, anchor())), selected -> prefs.edit().putInt(storedKey(ModuleSettings.KEY_PILL_ANCHOR), selected).apply());
+        int selectedAnchor = anchor();
+        boolean belowBar = selectedAnchor == ModuleSettings.ANCHOR_STATUSCRAFT;
+        activity.choice(where, R.string.pos_where, new int[]{R.string.pos_auto, R.string.pos_center, R.string.pos_left,
+                R.string.pos_right, R.string.pos_statuscraft}, selectedAnchor,
+                selected -> prefs.edit().putInt(storedKey(ModuleSettings.KEY_PILL_ANCHOR), selected).apply());
         slider(where, R.string.pos_shift_x, -ModuleSettings.PILL_X_MAX_DP, ModuleSettings.PILL_X_MAX_DP, ModuleSettings.KEY_PILL_X_DP, 0);
-        slider(where, R.string.pos_shift_y, ModuleSettings.PILL_Y_MIN_DP, ModuleSettings.PILL_Y_MAX_DP, ModuleSettings.KEY_PILL_Y_DP, 0);
+        slider(where, belowBar ? R.string.pos_statuscraft_gap : R.string.pos_shift_y, belowBar ? 0 : ModuleSettings.PILL_Y_MIN_DP,
+                ModuleSettings.PILL_Y_MAX_DP, ModuleSettings.KEY_PILL_Y_DP, 0);
         ui.actionRow(where, activity.getString(R.string.pos_reset), activity.getString(R.string.ui_reset_position_summary), () -> { resetPosition(); rebuild(); });
         ui.category(page, activity.getString(R.string.size_title), activity.getString(R.string.desc_size));
         LinearLayout sizing = ui.card(page);

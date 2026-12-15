@@ -609,6 +609,7 @@ final class IMode {
         }
     }
     private void sortSurfaces() {
+        if (scene.cards.size() < 2) return;
         // The blur slots and RemoteViews both consume this same front-to-back ordering.
         scene.cards.sort((a,b)->{
             int plane=Integer.compare(plane(b),plane(a));
@@ -729,7 +730,11 @@ final class IMode {
             if(compactPage.released && compactPage.progress.isAtRest() && compactPage.pull.isAtRest()
                     && compactPage.load.isAtRest()) finishCompactInteraction();
         }
-        for(Node n:nodes.values()) active|=n.step(dt);
+        boolean retiring = false;
+        for (Node n : nodes.values()) {
+            active |= n.step(dt);
+            retiring |= n.removed;
+        }
         for(int i=scene.cards.size()-1;i>=0;i--) {
             Card c=scene.cards.get(i);
             boolean moving=c.cx.step(dt)|c.cy.step(dt)|c.w.step(dt)|c.h.step(dt)|c.dx.step(dt)|c.iModeOpacity.step(dt)|c.iModeRole.step(dt);
@@ -739,7 +744,9 @@ final class IMode {
             } else if(c.leaving && !c.iModePreview && !c.iModePaging && !moving && (c.handoff==null || c.handoff.finished(time))) release(c);
         }
         sortSurfaces();
-        nodes.values().removeIf(n->{
+        // Most waveform frames have no departing activities. Avoid a second map walk and
+        // a capturing predicate until there is actually something to retire.
+        if (retiring) nodes.values().removeIf(n->{
             boolean gone=n.removed && n.alpha.isAtRest() && n.alpha.value()<.003f && scene.findCard(n.item.key)==null;
             if(gone) n.blur.clear();
             return gone;

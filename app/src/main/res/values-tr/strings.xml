@@ -290,6 +290,8 @@
     <string name="pos_left_desc">Sol kenardan ekran genişliğinin dörtte biri kadar içeride</string>
     <string name="pos_right">Sağ</string>
     <string name="pos_right_desc">Sağ kenardan ekran genişliğinin dörtte biri kadar içeride</string>
+    <string name="pos_statuscraft">Durum çubuğunun altında (StatusCraft Studio)</string>
+    <string name="pos_statuscraft_gap">Çubuğun altında ek boşluk</string>
     <string name="pos_shift">İnce ayar</string>
     <string name="pos_shift_x">Yatay</string>
     <string name="pos_shift_y">Dikey</string>

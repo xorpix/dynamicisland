@@ -111,6 +111,9 @@ public final class StatusBarIconFader {
         resetAll();
         statusBar = null;
         watched = null;
+        contentsView = null;
+        pushedRow = null;
+        islandActive = takesWholeBar = contentsHidden = false;
         candidates.clear();
     }
 
@@ -129,7 +132,7 @@ public final class StatusBarIconFader {
      * hidden and none is pushed aside.
      */
     public void update(RectF coverage, boolean active, boolean wholeBar) {
-        if (!active && !islandActive && !dirty && !takesWholeBar) {
+        if (!active && !islandActive && !takesWholeBar) {
             return;
         }
         takesWholeBar = active && wholeBar;
@@ -146,9 +149,7 @@ public final class StatusBarIconFader {
         if (contentsFade != null) {
             contentsFade.cancel();
             contentsFade = null;
-        }
-        if (contentsView != null) {
-            contentsView.setTransitionAlpha(1.0f);
+            if (contentsView != null) contentsView.setTransitionAlpha(1.0f);
         }
         for (Map.Entry<View, IconAlphaFade> entry : fades.entrySet()) {
             entry.getValue().cancel();
@@ -172,7 +173,8 @@ public final class StatusBarIconFader {
 
     private void onStatusBarLayout() {
         dirty = true;
-        apply();
+        // A hidden island has already restored the icons. Collect the latest layout on reveal.
+        if (islandActive) apply();
     }
 
     private void apply() {

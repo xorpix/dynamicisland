@@ -4,6 +4,16 @@
 
 <h3 align="center">make the status bar alive!</h3>
 
+## Using StatusCraft Studio
+
+This fork adds **Appearance → Island position and size → Where → Below status bar (StatusCraft Studio)**. You can also search for **StatusCraft**. The default camera position is unchanged. The download buttons below point to the original project. Build this version with `./gradlew assembleDebug` or `gradlew.bat assembleDebug` on Windows.
+
+Start with **Extra space below bar** at **0 dp**. The pill and its touch area start below the system status bar and camera cutout. If your custom layout extends farther down, increase the extra space until the live sample clears the bottom row. The slider uses the existing vertical offset, with negative values ignored in this mode. The separate landscape side-camera option still takes precedence.
+
+The island leaves status icons alone in this position. No StatusCraft permission or package detection is required. To check the result, toggle power saving, open a music card, and pull down the shade from the icon row. You can check animation frame times in **Advanced & troubleshooting → Diagnostics** after several transitions.
+
+The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. It uses the same package name as upstream. If your installed copy uses another signing key, save your settings and custom rules before uninstalling it. Re-enable the module for System UI in LSPosed after installing.
+
 <p align="center">
   <b>A Dynamic Island for Samsung One UI.</b><br>
   A pill around the camera hole that opens into live cards for calls, music, navigation, timers and notifications.

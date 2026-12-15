@@ -111,7 +111,7 @@ final class PillPainter {
         // the notch shape only holds while the pill rests as the pill: while it merges with a bubble, a card or the
         // shade it is the usual capsule, which those transitions are built on
         boolean notch = pillVisible && !hasBubble && !hasNeck && cardBridge == null && gate >= 0.999f
-                && (scene.mode == Mode.COMPACT || scene.restingShown()) && ModuleSettings.notchStyle();
+                && m.reservedTop == 0 && (scene.mode == Mode.COMPACT || scene.restingShown()) && ModuleSettings.notchStyle();
         if (notch) {
             NotchShape.body(notchBody, pill, r, m.dp(NOTCH_OVERREACH_DP));
         }

@@ -18,12 +18,13 @@ public final class GlowMotion {
     private float gain = 1;
 
     boolean step(float dt, IslandItem item, boolean album, int fallback, AudioLevels audio) {
+        int motion = ModuleSettings.stillMusicEffects() ? 0 : ModuleSettings.glowMotion();
         float signal = 0;
-        if (item != null && item.isMedia && item.playing && audio != null && audio.isLive()) {
+        if (motion > 0 && item != null && item.isMedia && item.playing && audio != null && audio.isLive()) {
             signal = .35f * audio.level(0) + .25f * audio.level(1)
                     + .2f * audio.level(2) + .12f * audio.level(3) + .08f * audio.level(4);
         }
-        return step(dt, item, album, fallback, ModuleSettings.glowMotion(), signal);
+        return step(dt, item, album, fallback, motion, signal);
     }
 
     /** A supplied output level also lets settings preview the exact renderer without opening audio capture. */
