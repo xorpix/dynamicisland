@@ -25,6 +25,8 @@ android {
             includeAndroidResources = true
             all {
                 if (System.getenv('GITHUB_ACTIONS') == 'true') {
+                    // Robolectric downloads instrumented Android jars independently of Gradle.
+                    systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
                     // A long Robolectric run otherwise gives no indication of which test is active.
                     testLogging {
                         events 'started', 'failed', 'skipped'
