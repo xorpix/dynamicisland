@@ -31,8 +31,12 @@ jobs:
           python3 scripts/translations.py check
           python3 -m unittest discover -s scripts/tests
 
-      - name: Regression tests and APK builds
-        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease assembleDebug
+      - name: Build Android packages
+        run: ./gradlew assembleDebug assembleRelease
+
+      - name: Run regression and rendering tests
+        timeout-minutes: 12
+        run: ./gradlew testReleaseUnitTest
 
       - name: Verify framework stubs are not packaged
         run: |

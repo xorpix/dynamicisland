@@ -24,6 +24,13 @@ android {
         unitTests {
             includeAndroidResources = true
             all {
+                if (System.getenv('GITHUB_ACTIONS') == 'true') {
+                    // A long Robolectric run otherwise gives no indication of which test is active.
+                    testLogging {
+                        events 'started', 'failed', 'skipped'
+                        exceptionFormat 'full'
+                    }
+                }
                 // offline Robolectric: run with -ProbolectricDir=<folder with android-all-instrumented jars>
                 if (project.hasProperty('robolectricDir')) {
                     systemProperty 'robolectric.offline', 'true'
