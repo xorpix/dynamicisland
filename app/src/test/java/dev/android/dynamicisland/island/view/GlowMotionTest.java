@@ -159,11 +159,16 @@ public class GlowMotionTest {
     }
 
     private void frames(IslandView view,int count){
+        Choreographer choreographer = Choreographer.getInstance();
+        org.robolectric.shadows.ShadowLooper looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper());
         for(int i=0;i<count;i++){
+            // Let Director's delayed bubble split run, without also ticking the view via vsync.
+            choreographer.removeFrameCallback(view);
             org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(16));
+            looper.idle();
             view.layout(0,0,600,150);
             view.doFrame(SystemClock.uptimeMillis()*1_000_000L);
-            Choreographer.getInstance().removeFrameCallback(view);
+            choreographer.removeFrameCallback(view);
         }
     }
     private Bitmap capture(IslandView view){
